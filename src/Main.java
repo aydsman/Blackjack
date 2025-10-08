@@ -1,15 +1,31 @@
+import java.io.IOException;
+
 public class Main {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws IOException {
         Player.playerNum = 2; // Max 7.
         Game g = new Game();
         g.initializePlayers(g.players);
         g.dealer.AI = true;
-        g.players[0].name = "Ayden";
-        g.players[1].name = "Bob";
         boolean loop = true;
+        boolean loop2 = true;
+        boolean loop3 = true;
 
-        //g.debugPrint();
+        for (int i = 0; i < Player.playerNum; i++) {
+            g.players[i].loadFromFile();     // load if save exists
+            g.players[i].setNameIfNeeded();  // ask if missing
+        }
+
         while (loop) {
+            while (loop2) {
+                System.out.println("What would you like to do:" +
+                        "\nSee balance (b)" +
+                        "\nClear save (c)" +
+                        "\nAdd funds (a)" +
+                        "\nChange name (n)" +
+                        "\nContinue playing (p)");
+                char o = g.scan.next().charAt(0);
+                if(!g.options(o)) loop2 = false;
+            }
 
             for (int i = 0; i < Player.playerNum; i++) {
                 g.bet(g.players[i]);
@@ -25,13 +41,18 @@ public class Main {
 
             g.round(g.dealer);
             g.displayScores();
+
+            for (int i = 0; i < Player.playerNum; i++) {
+                g.players[i].saveToFile();
+            }
+
             System.out.println("Play again? (y/n)");
             char c = g.scan.next().charAt(0);
             if (c == 'y') {
                 g.resetRound();
-                continue;
+            } else {
+                loop = false;
             }
-            else loop = false;
         }
     }
 }

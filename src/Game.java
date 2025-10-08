@@ -1,3 +1,4 @@
+import java.io.IOException;
 import java.util.*;
 
 public class Game {
@@ -63,7 +64,7 @@ public class Game {
 
     public void initializePlayers(Player[] p) {
         for (int i = 0; i < Player.playerNum; i++) {
-            players[i] = new Player();
+            players[i] = new Player(i + 1); // gives playerIndex = 1, 2, 3, ...
         }
     }
 
@@ -77,7 +78,7 @@ public class Game {
     }
     
     public void bet(Player p) {
-        System.out.println("Bet amount:");
+        System.out.print("Bet amount: ");
         p.bet = scan.nextDouble();
         p.money -= p.bet;
     }
@@ -177,6 +178,81 @@ public class Game {
         return -1;
     }
 
+    public boolean options(char c) {
+        switch (c) {
+            case 'b': {
+                System.out.print("Which player (ID 1-7): ");
+                int n1 = scan.nextInt();
+                for (int i = 1; i <= Player.playerNum; i++) {
+                    if (i == players[i-1].playerIndex) {
+                        System.out.println("Balance (" + players[i-1].name + "): " + players[i-1].money + "\n");
+                        return true;
+                    }
+                }
+                break; // if no player matched
+            }
+            case 'c': {
+                System.out.print("Which player (ID 1-7): ");
+                int n2 = scan.nextInt();
+                String temp;
+                for (int i = 1; i <= Player.playerNum; i++) {
+                    if (i == players[i-1].playerIndex) {
+                        temp = players[i-1].name;
+                        players[i-1].deleteSaveFile();
+                        players[i-1] = new Player(i);
+                        players[i-1].name = temp;
+                        players[i-1].initialized = true;
+                        try {
+                            players[i-1].saveToFile();  // <-- wrap in try/catch
+                        } catch (IOException e) {
+                            System.out.println("Failed to save for " + players[i-1].name);
+                            e.printStackTrace();
+                        }
+                        return true;
+                    }
+                }
+                break;
+            }
+            case 'a': {
+                System.out.print("Which player (ID 1-7): ");
+                int n2 = scan.nextInt();
+                System.out.print("How much ($): ");
+                double funds = scan.nextDouble();
+                for (int i = 1; i <= Player.playerNum; i++) {
+                    if (i == players[i-1].playerIndex) {
+                        players[i-1].money += funds;
+                        return true;
+                    }
+                }
+                break;
+            }
+            case 'n': {
+                System.out.print("Which player (ID 1-7): ");
+                int n2 = scan.nextInt();
+                System.out.print("What would you like to change your name to: ");
+                String name = scan.next();
+                for (int i = 1; i <= Player.playerNum; i++) {
+                    if (i == players[i-1].playerIndex) {
+                        players[i-1].name = name;
+                        return true;
+                    }
+                }
+                break;
+            }
+            case 'p': {
+                return false; // break is not needed after return
+            }
+            default: {
+                System.out.println("Invalid character: Please try again.\n");
+                return true;
+            }
+        }
+
+        // If no return executed in the switch, default to true
+        return true;
+    }
+
+
     public void round(Player p) {
         Deck pointer;
         while (p.myTurn) {
@@ -193,7 +269,6 @@ public class Game {
                     if (p.score > 21) {
                         p.bust = true;
                         System.out.println(p.name + " BUST!");
-                        p.money -= p.bet;
                         p.myTurn = false;
                     }
                 }
@@ -221,7 +296,6 @@ public class Game {
                                 System.out.println(players[i].name + " TIED! (Bet returned: $" + players[i].bet + ")");
                             } else if (result == 0 && !players[i].bust) {
                                 // Lost - lose bet (only if didn't bust already)
-                                players[i].money -= players[i].bet;
                                 System.out.println(players[i].name + " LOST! (-$" + players[i].bet + ")");
                             }
                         }
