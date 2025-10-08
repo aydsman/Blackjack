@@ -4,6 +4,7 @@ public class Game {
     Stack<Deck> stack = new Stack<>();
     Scanner scan = new Scanner(System.in);
     Player[] players = new Player[Player.playerNum];
+    Player dealer = new Player();
     Deck deck[] = new Deck[52];
     char suits[] = {'♠', '♥', '♦', '♣'};
 
@@ -27,6 +28,15 @@ public class Game {
         return rand.nextInt(max - min + 1) + min;
     }
 
+
+    public boolean chanceOf(int percentage) {
+        if (percentage < 0 || percentage > 100) {
+            throw new IllegalArgumentException("Percentage must be between 0 and 100");
+        }
+        Random rand = new Random();
+        return rand.nextInt(100) < percentage;
+    }
+
     public void debugPrint() {
         for (int i = 0; i < 52; i++) {
             System.out.println("Val: " + deck[i].val + " || Suit: " + deck[i].suit + " || ID: " + deck[i].id);
@@ -37,8 +47,10 @@ public class Game {
         int r;
         while(stack.size() < 52) {
             r = randomBetween(0, 51);
-            if (deck[r].flag) stack.push(deck[r]);
-            else continue;
+            if (deck[r].flag) {
+                stack.push(deck[r]);
+                deck[r].flag = false;  // Mark card as used
+            }
         }
     }
 
@@ -63,33 +75,196 @@ public class Game {
         if (ch == 'y') return d;
         else return null;
     }
+    
+    public void bet(Player p) {
+        System.out.println("Bet amount:");
+        p.bet = scan.nextDouble();
+        p.money -= p.bet;
+    }
+
+    public Deck hitAI(Player p) {
+        if (p.score < 12) {
+            return stack.pop();
+        } else if (p.score >= 12 && p.score <= 16) {
+            if (chanceOf(50)) {
+                return stack.pop();
+            } else {
+                return null;
+            }
+        } else if (p.score >= 17 && p.score <= 19) {
+            if (chanceOf(20)) {
+                return stack.pop();
+            } else {
+                return null;
+            }
+        } else {
+            return null;
+        }
+    }
+
 
     public int returnValue(Deck d, Player p) {
         if ((d.val > 10) && (d.val < 14)) {
             return 10;
         }
         else if (d.val == 14) {
-            if (p.score < 10) {
-                System.out.println("1 or 11? (1/2)");
-                int input = scan.nextInt();
-                if (input == 1) return 1;
-                else if (input == 2) return 11;
+            // Ace logic
+            if (!p.AI) {
+                // Human player - ask for input
+                if (p.score + 11 <= 21) {
+                    System.out.println("1 or 11? (1/2)");
+                    int input = scan.nextInt();
+                    if (input == 1) return 1;
+                    else return 11;
+                } else {
+                    // Can't use 11 without busting
+                    return 1;
+                }
+            } else {
+                // AI player - automatically choose best value
+                if (p.score + 11 <= 21) {
+                    return 11;  // Use 11 if it won't bust
+                } else {
+                    return 1;   // Use 1 if 11 would bust
+                }
             }
         }
         return d.val;
     }
 
+    public void resetRound() {
+        // Reset dealer
+        dealer.myTurn = true;
+        dealer.score = 0;
+        dealer.bust = false;
+        dealer.win = false;
+        dealer.tie = false;
+        
+        // Reset all players
+        for (int i = 0; i < Player.playerNum; i++) {
+            players[i].myTurn = true;
+            players[i].score = 0;
+            players[i].bust = false;
+            players[i].win = false;
+            players[i].tie = false;
+        }
+        
+        // Reset deck flags for reshuffling
+        for (int i = 0; i < deck.length; i++) {
+            deck[i].flag = true;
+        }
+        stack.clear();
+    }
+
+    public void displayScores() {
+        System.out.println("\n\n--------------------------------");
+        for (int i = 0; i < Player.playerNum; i++) {
+            System.out.println(players[i].name + ":    Score -> " + players[i].score + "    Money bet -> $" + players[i].bet + "    Balance: -> $" + players[i].money + "");
+        }
+        System.out.println("Dealer:    Score -> " + dealer.score);
+        System.out.println("--------------------------------\n");
+    }
+
+    /* Returns 0 for loss, 1 for win, 2 for tie with dealer.
+     ** METHOD USED WITHIN A FOR LOOP TO LOOP THROUGH EACH PLAYER.
+     */
+    public int win(Player p) {
+        if (p.bust) return 0;
+        else if (dealer.bust) return 1;  // Dealer busts, player wins
+        else if (p.score > dealer.score) return 1;  // Player score higher, player wins
+        else if (p.score < dealer.score) return 0;  // Dealer score higher, player loses
+        else if (dealer.score == p.score) return 2;  // Tie
+        return -1;
+    }
+
     public void round(Player p) {
+        Deck pointer;
         while (p.myTurn) {
-            Deck pointer = hit(p);
-            if (pointer == null) {
-                p.myTurn = false;
-            } else {
-                p.score += returnValue(pointer, p);
-                System.out.println("Score: " + p.score);
-                if (p.score > 21) {
+            if (!p.AI) {
+                pointer = hit(p);
+                
+                if (pointer == null) {
                     p.myTurn = false;
+                } else {
+                    p.score += returnValue(pointer, p);
+                    System.out.println("Score: " + p.score);
+
+                    // Player Bust
+                    if (p.score > 21) {
+                        p.bust = true;
+                        System.out.println(p.name + " BUST!");
+                        p.money -= p.bet;
+                        p.myTurn = false;
+                    }
                 }
+            } else {
+                // AI Turn
+                pointer = hitAI(p);
+
+                // AI Hold
+                if (pointer == null) {
+                    p.myTurn = false;
+                    if (p == dealer) {
+                        System.out.println("Dealer holds at " + p.score);
+                        // Dealer finished - determine winners
+                        for (int i = 0; i < Player.playerNum; i++) {
+                            int result = win(players[i]);
+                            if (result == 1) {
+                                // Player wins - get 2x bet
+                                players[i].win = true;
+                                players[i].money += (players[i].bet * 2);
+                                System.out.println(players[i].name + " WON! (+$" + (players[i].bet * 2) + ")");
+                            } else if (result == 2) {
+                                // Tie - keep bet
+                                players[i].tie = true;
+                                players[i].money += players[i].bet;
+                                System.out.println(players[i].name + " TIED! (Bet returned: $" + players[i].bet + ")");
+                            } else if (result == 0 && !players[i].bust) {
+                                // Lost - lose bet (only if didn't bust already)
+                                players[i].money -= players[i].bet;
+                                System.out.println(players[i].name + " LOST! (-$" + players[i].bet + ")");
+                            }
+                        }
+                        return;
+                    } else {
+                        System.out.println(p.name + " (AI) holds at " + p.score);
+                    }
+                    return;
+                }
+                
+                // AI Hit
+                p.score += returnValue(pointer, p);
+                
+                if (p == dealer) {
+                    System.out.println("Dealer hit (+" + pointer.val + " points, Score = " + p.score + ") || Continue? (c)");
+                } else {
+                    System.out.println(p.name + " (AI) hit (+" + pointer.val + " points, Score = " + p.score + ") || Continue? (c)");
+                }
+                char s = scan.next().charAt(0);
+                
+                // Check for bust
+                if (p.score > 21) {
+                    p.bust = true;
+                    p.myTurn = false;
+                    if (p == dealer) {
+                        System.out.println("Dealer BUST!");
+                        // Dealer busted - all non-busted players win 2x bet
+                        for (int i = 0; i < Player.playerNum; i++) {
+                            if (!players[i].bust) {
+                                players[i].win = true;
+                                players[i].money += (players[i].bet * 2);
+                                System.out.println(players[i].name + " WON! (+$" + (players[i].bet * 2) + ")");
+                            }
+                        }
+                        return;
+                    } else {
+                        System.out.println(p.name + " BUST!");
+                        // AI player busted - lose bet
+                        p.money -= p.bet;
+                    }
+                    return;
+                }
+                // If not bust and not hold, loop continues for next card
             }
         }
     }
