@@ -3,6 +3,7 @@ import java.util.*;
 
 public class Game {
     Stack<Deck> stack = new Stack<>();
+    LinkedList<Player> playerStore = new LinkedList<>();
     Scanner scan = new Scanner(System.in);
     Player[] players = new Player[Player.playerNum];
     Player dealer = new Player();
@@ -55,6 +56,50 @@ public class Game {
         }
     }
 
+    public void startingCards() {
+        for (int i = 0; i < Player.playerNum; i++) {
+            Deck d = stack.pop();
+            players[i].score += d.val;
+            System.out.println("Starting Card (" + players[i].name + "): " + d.val + d.suit);
+        }
+    }
+
+    public Player addBlankUser(int index) {
+        Player blank = new Player(index);
+        return blank;
+    }
+
+    public void logout(Player p) {
+        try {
+            // Save current progress before logout
+            p.saveToFile();
+            System.out.println("Progress saved for " + p.name + ".");
+        } catch (IOException e) {
+            System.out.println("Error saving progress for " + p.name + ": " + e.getMessage());
+        }
+
+        // Move the player into the stored list
+        playerStore.add(p);
+        System.out.println(p.name + " moved to playerStore for later login.");
+
+        // Replace that slot with a new blank user
+        players[p.playerIndex - 1] = new Player(p.playerIndex);
+        System.out.println("Player slot " + p.playerIndex + " cleared.\n");
+    }
+
+
+    public void login(Player p) {
+        for (int i = 0; i < Player.playerNum; i++) {
+            if (!players[i].initialized) {
+                players[i] = p;
+                System.out.println(p.name + " logged in successfully.");
+                return;
+            }
+        }
+        System.out.println("No empty slots available for login.");
+    }
+
+
     public Player playerSwap(Player[] p) {
         int c = 0;
         c++;
@@ -70,15 +115,15 @@ public class Game {
 
     public Deck hit(Player p) {
         Deck d = stack.pop();
-        System.out.println(d.val + " of " + d.suit);
-        System.out.println(p.name + " || Hit or hold? (y/n)");
+        //System.out.println(d.val + d.suit); // debug
+        System.out.println(p.name + " || " + p.score + " || Hit or hold? (y/n)");
         char ch = scan.next().charAt(0);
         if (ch == 'y') return d;
         else return null;
     }
-    
+
     public void bet(Player p) {
-        System.out.print("Bet amount: ");
+        System.out.print("Bet amount (" + p.name + "): ");
         p.bet = scan.nextDouble();
         p.money -= p.bet;
     }
@@ -140,7 +185,7 @@ public class Game {
         dealer.bust = false;
         dealer.win = false;
         dealer.tie = false;
-        
+
         // Reset all players
         for (int i = 0; i < Player.playerNum; i++) {
             players[i].myTurn = true;
@@ -149,7 +194,7 @@ public class Game {
             players[i].win = false;
             players[i].tie = false;
         }
-        
+
         // Reset deck flags for reshuffling
         for (int i = 0; i < deck.length; i++) {
             deck[i].flag = true;
@@ -184,7 +229,7 @@ public class Game {
                 System.out.print("Which player (ID 1-7): ");
                 int n1 = scan.nextInt();
                 for (int i = 1; i <= Player.playerNum; i++) {
-                    if (i == players[i-1].playerIndex) {
+                    if (n1 == players[i-1].playerIndex) {
                         System.out.println("Balance (" + players[i-1].name + "): " + players[i-1].money + "\n");
                         return true;
                     }
@@ -196,7 +241,7 @@ public class Game {
                 int n2 = scan.nextInt();
                 String temp;
                 for (int i = 1; i <= Player.playerNum; i++) {
-                    if (i == players[i-1].playerIndex) {
+                    if (n2 == players[i-1].playerIndex) {
                         temp = players[i-1].name;
                         players[i-1].deleteSaveFile();
                         players[i-1] = new Player(i);
@@ -219,7 +264,7 @@ public class Game {
                 System.out.print("How much ($): ");
                 double funds = scan.nextDouble();
                 for (int i = 1; i <= Player.playerNum; i++) {
-                    if (i == players[i-1].playerIndex) {
+                    if (n2 == players[i-1].playerIndex) {
                         players[i-1].money += funds;
                         return true;
                     }
@@ -232,13 +277,37 @@ public class Game {
                 System.out.print("What would you like to change your name to: ");
                 String name = scan.next();
                 for (int i = 1; i <= Player.playerNum; i++) {
-                    if (i == players[i-1].playerIndex) {
+                    if (n2 == players[i-1].playerIndex) {
                         players[i-1].name = name;
                         return true;
                     }
                 }
                 break;
             }
+
+            case 'L': {
+                System.out.print("Which player (ID 1-" + Player.playerNum + "): ");
+                int n2 = scan.nextInt();
+
+                boolean found = false;
+
+                for (int i = 0; i < Player.playerNum; i++) {
+                    if (players[i].playerIndex == n2) {
+                        System.out.println("User " + players[i].name + " has been successfully logged out.");
+                        logout(players[i]);
+                        found = true;
+                        break;
+                    }
+                }
+
+                if (!found) {
+                    System.out.println("No player with ID " + n2 + " found.");
+                }
+
+                return true;
+            }
+
+
             case 'p': {
                 return false; // break is not needed after return
             }
@@ -258,12 +327,11 @@ public class Game {
         while (p.myTurn) {
             if (!p.AI) {
                 pointer = hit(p);
-                
+
                 if (pointer == null) {
                     p.myTurn = false;
                 } else {
                     p.score += returnValue(pointer, p);
-                    System.out.println("Score: " + p.score);
 
                     // Player Bust
                     if (p.score > 21) {
@@ -305,17 +373,17 @@ public class Game {
                     }
                     return;
                 }
-                
+
                 // AI Hit
                 p.score += returnValue(pointer, p);
-                
+
                 if (p == dealer) {
                     System.out.println("Dealer hit (+" + pointer.val + " points, Score = " + p.score + ") || Continue? (c)");
                 } else {
                     System.out.println(p.name + " (AI) hit (+" + pointer.val + " points, Score = " + p.score + ") || Continue? (c)");
                 }
                 char s = scan.next().charAt(0);
-                
+
                 // Check for bust
                 if (p.score > 21) {
                     p.bust = true;
